@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+
+# Virtual env
+.venv/
+venv/
+ENV/
+
+# OS
+.DS_Store
+
+# Streamlit
+.streamlit/
+
+# Data artifacts
+data/*.jsonl
+
+# Local models
+*.gguf
