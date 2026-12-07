@@ -45,3 +45,13 @@ The first analysis takes a while because the models are loading. After that, a r
 ## Where your entries go
 
 `data/entries.jsonl`, in this folder. It's in `.gitignore`, so it never gets committed.
+
+## What it gets wrong
+
+The emotion classifier works best on short text. On longer entries with mixed feelings it can latch onto the wrong thing. An entry about cramming for midterms scored as joy, and calling yourself a fraud reads as disgust.
+
+Topics are just nouns, so one word can mean two things. "Note" counts study notes and a note from your mom as the same topic.
+
+The embeddings are better at matching entries that use the same words than entries about the same thing. Looking back sometimes misses connections a person would catch.
+
+Llama 3.1 8B's tone changes from run to run. Quality mode helps sometimes, not always.
