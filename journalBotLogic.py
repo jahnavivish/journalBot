@@ -10,15 +10,15 @@ import spacy
 from sentence_transformers import SentenceTransformer
 from transformers import pipeline
 
-# any model you've pulled with `ollama pull` works here
+# any model pulled with `ollama pull` works here
 MODEL = "llama3.1:8b"
 ENTRIES_FILE = os.path.join(os.path.dirname(__file__), "data", "entries.jsonl")
 
 # past entries scoring below this were mostly unrelated in testing
 MIN_SIMILARITY = 0.25
 
-NORMAL = {"emotions": 2, "pastEntries": 3, "maxTokens": 600, "polish": False}
-QUALITY = {"emotions": 3, "pastEntries": 5, "maxTokens": 800, "polish": True}
+NORMAL = {"pastEntries": 3, "maxTokens": 600, "polish": False}
+QUALITY = {"pastEntries": 5, "maxTokens": 800, "polish": True}
 
 
 # models load the first time they're used, then stay in memory
@@ -48,6 +48,9 @@ def saveEntry(mode, text):
         "text": text.strip(),
         "createdAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
+    if mode == "reflective":
+        entry["emotions"] = emotionScores(text)
+        entry["topics"] = topics(text)
     with open(ENTRIES_FILE, "a", encoding="utf-8") as f:
         f.write(json.dumps(entry) + "\n")
 
@@ -71,28 +74,48 @@ def similarEntries(text, mode, howMany):
     return [past[i] for i in best]
 
 
+def localTime(isoDate):
+    # entries are saved in UTC; this converts to your timezone
+    return datetime.fromisoformat(isoDate).astimezone().replace(tzinfo=None)
+
+
 def niceDate(isoDate):
-    d = datetime.fromisoformat(isoDate).astimezone()
+    d = localTime(isoDate)
     return f"{d:%b} {d.day}"
 
 
-# reading the entry
+# mood and topics, saved with each reflective entry
 
-def getEmotions(text, howMany):
+def emotionScores(text):
     scores = emotionModel()(text, truncation=True)
     if isinstance(scores[0], list):  # some transformers versions wrap single inputs in an extra list
         scores = scores[0]
-    strong = [s for s in scores if s["label"] != "neutral" and s["score"] > 0.2]
-    return [s["label"] for s in sorted(strong, key=lambda s: s["score"], reverse=True)[:howMany]]
+    return {s["label"].lower(): s["score"] for s in scores}
 
 
-def detectCause(text):
-    # maybe unnecessary? find a way to build this into main code without specifically looking for key words?
-    for sentence in nlp()(text).sents:
-        words = [token.text.lower() for token in sentence]
-        if "because" in words or "since" in words or "as" in words or "feel" in sentence.text.lower():
-            return sentence.text.strip()
-    return ""
+def topics(text):
+    # nouns in their base form ("midterms" -> "midterm"), minus filler words and dates/times like "next week"
+    doc = nlp()(text)
+    return sorted({
+        token.lemma_.lower()
+        for token in doc
+        if token.pos_ in ("NOUN", "PROPN") and token.is_alpha and not token.is_stop
+        and token.ent_type_ not in ("DATE", "TIME")
+    })
+
+
+def recurringTopics(entries):
+    # topics that show up in more than one entry, with the strongest average emotion across those entries
+    emotionsByTopic = {}
+    for e in entries:
+        for topic in e.get("topics", []):
+            emotionsByTopic.setdefault(topic, []).append(e["emotions"])
+    results = []
+    for topic, allScores in emotionsByTopic.items():
+        if len(allScores) >= 2:
+            average = {label: np.mean([s[label] for s in allScores]) for label in allScores[0]}
+            results.append((topic, len(allScores), max(average, key=average.get)))
+    return sorted(results, key=lambda r: r[1], reverse=True)
 
 
 # prompts
@@ -124,15 +147,11 @@ def pastEntriesBlock(pastEntries):
     return f"Some of their earlier entries:\n{listed}\n\n"
 
 
-def reflectiveRequest(text, pastEntries, howManyEmotions):
-    emotions = getEmotions(text, howManyEmotions)
-    cause = detectCause(text)
+def reflectiveRequest(text, pastEntries):
     return (
         f"Today is {niceDate(datetime.now(timezone.utc).isoformat())}.\n\n"
         f"{pastEntriesBlock(pastEntries)}"
-        f'Their entry today:\n"""\n{text.strip()}\n"""\n\n'
-        + (f"Emotions detected: {', '.join(emotions)}.\n" if emotions else "")
-        + (f"A possible reason: {cause}\n" if cause else "")
+        f'Their entry today:\n"""\n{text.strip()}\n"""\n'
     )
 
 
@@ -178,7 +197,7 @@ def analyze(mode, text, quality=False, pickedEntries=None):
     if mode == "creative":
         rules, request = CREATIVE_RULES, creativeRequest(text, pastEntries)
     else:
-        rules, request = REFLECTIVE_RULES, reflectiveRequest(text, pastEntries, settings["emotions"])
+        rules, request = REFLECTIVE_RULES, reflectiveRequest(text, pastEntries)
 
     reply = generate(rules, request, settings["maxTokens"])
     if settings["polish"]:

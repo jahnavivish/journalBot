@@ -1,15 +1,18 @@
 # JournalBot
 
-A journaling app that runs entirely on your laptop. Write an entry, pick **reflective** (for feelings) or **creative** (for writing), and a local language model responds. Nothing leaves your machine.
+A journaling app that runs on your laptop. Write an entry, pick reflective (for feelings) or creative (for writing), and a local language model responds. Your entries never leave your machine.
 
 ## How it works
 
-- **Reflective:** an emotion classifier finds the strongest feelings in your entry, a simple keyword check looks for a likely cause, and the model replies to the details you actually wrote.
-- **Creative:** the model looks for themes, metaphors and patterns, and suggests ways to develop the piece.
-- **Patterns over time:** every analysis looks back at your saved entries, finds the most similar ones with sentence embeddings, and points out what keeps coming back, with dates. You can also check specific entries in the sidebar to compare against.
-- **Quality mode:** the model drafts a reply, critiques it, then rewrites it. Slower.
+In reflective mode, the model replies to the details you actually wrote. In creative mode, it looks for themes, metaphors and images, and suggests where the piece could go next.
 
-Models: Llama 3.1 8B through [Ollama](https://ollama.com), [j-hartmann/emotion-english-distilroberta-base](https://huggingface.co/j-hartmann/emotion-english-distilroberta-base) for emotions, and all-MiniLM-L6-v2 for embeddings.
+Every analysis also looks back at your saved entries. Sentence embeddings find the most similar ones, and the model points out what keeps coming back, with dates. You can also check specific entries in the sidebar to compare against.
+
+When you save a reflective entry, an emotion classifier scores it and spaCy pulls out what it's about (the nouns, in their base form, minus filler words and dates). The sidebar charts your mood over time and lists what keeps coming up, with the mood attached, like "mom: 4 entries, mostly sadness".
+
+Quality mode has the model draft a reply, critique it, then rewrite it. It's slower.
+
+Models: Llama 3.1 8B through [Ollama](https://ollama.com), [j-hartmann/emotion-english-distilroberta-base](https://huggingface.co/j-hartmann/emotion-english-distilroberta-base) for emotions, spaCy's `en_core_web_sm` for topics, and all-MiniLM-L6-v2 for embeddings.
 
 ## Setup
 
