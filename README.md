@@ -1,5 +1,7 @@
 # JournalBot
 
+Journaling has been a really important tool for me, creatively and emotionally, and it's helped so many people I know. I thought it would be fun to mix my love for NLP and computational linguistics with emotion and art, and make a journal that helps you understand yourself and find patterns you weren't looking for, or didn't know were there.
+
 A journaling app that runs on your laptop. Write an entry, pick reflective (for feelings) or creative (for writing), and a local language model responds. Your entries never leave your machine.
 
 ## How it works
