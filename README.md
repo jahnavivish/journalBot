@@ -1,115 +1,59 @@
-# JournalBot — local, private, and actually useful ._.
+# JournalBot
 
-JournalBot is a local AI journaling app. It helps you:
-- make sense of your feelings (Reflective)
-- spot themes/metaphors in your writing (Creative)
-- pull in relevant past entries on demand (Context)
+Journaling has been a very important tool for me creatively and emotionally, and it's helped so many people I know. I thought it would be fun to mix my love for NLP/comp ling and emotion and art to get something like a journal that helps you understand yourself and find patterns maybe you weren't looking at or aware of or didn't know were noticeable.
 
-No cloud. No API keys. No surprise bills. Just your laptop and some neural nets.
+A journaling app that runs on your laptop. Write an entry, pick reflective (for feelings) or creative (for writing), and a local language model responds. Your entries never leave your machine.
 
-## Why this exists (and why local)
-- Privacy: entries never leave your machine
-- Cost: $0 in API spend (college‑budget‑friendly)
-- Quality: strong local models + retrieval + multi‑pass when you want depth
+## How it works
 
-## What it does
-- Reflective mode: direct, second‑person reflections that don’t talk “about” you like a lab specimen
-- Creative mode: succinct insights into motifs, tone, and emotional undercurrents
-- Analyze with Past Context: semantic search over your saved entries; also let you hand‑pick context
-- Quality mode: longer outputs + optional draft → critique → polish (slower, better)
+In reflective mode, the model replies to the details you actually wrote. In creative mode, it looks for themes, metaphors and images, and suggests where the piece could go next.
 
-## Tech (short and sweet)
-- Backend: FastAPI (Python)
-- UI: Streamlit
-- Neural nets: GPT4All (local LLM, GGUF), Hugging Face Transformers (emotion), sentence‑transformers (embeddings)
-- NLP: spaCy (cause cues)
-- Storage: JSONL under `data/` (DB later when it matters)
+Every analysis also looks back at your saved entries. Sentence embeddings find the most similar ones, and the model points out what keeps coming back, with dates. You can also check specific entries in the sidebar to compare against.
 
-## Features
-- Save entries; browse and select specific past entries as context
-- Reflective and Creative analyses with second‑person tone
-- Retrieval‑augmented generation for context continuity
-- Quality mode (multi‑pass draft→critique→polish, longer outputs, more emotions)
-- Readiness check and model warmup on API start
+When you save a reflective entry, an emotion classifier scores it and spaCy pulls out what it's about (the nouns, in their base form, minus filler words and dates). The sidebar charts your mood over time and lists what keeps coming up, with the mood attached, like "mom: 4 entries, mostly sadness".
 
-## Requirements
-- Python 3.12+
-- Local LLM file (GGUF) for GPT4All (e.g., `nous-hermes-llama2-13b.Q4_0.gguf`)
-- macOS/Windows/Linux; runs CPU‑only by default (PyTorch optional MPS on macOS)
+Quality mode has the model draft a reply, critique it, then rewrite it. It's slower.
+
+Models: Llama 3.1 8B through [Ollama](https://ollama.com), [j-hartmann/emotion-english-distilroberta-base](https://huggingface.co/j-hartmann/emotion-english-distilroberta-base) for emotions, spaCy's `en_core_web_sm` for topics, and all-MiniLM-L6-v2 for embeddings.
 
 ## Setup
+
+Needs Python 3.12, [Ollama](https://ollama.com), and about 6 GB of free disk space.
+
 ```bash
-# 1) Create and activate a virtualenv
-python3 -m venv .venv
-source .venv/bin/activate   # Windows: .venv\Scripts\activate
-
-# 2) Install dependencies
-pip install --upgrade pip
+python3.12 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
-
-# 3) Install spaCy English model
-python -m spacy download en_core_web_sm
-
-# 4) Place your GPT4All model file (GGUF)
-# Example: put it in ./models and set the environment variable
-export GPT4ALL_MODEL=./models/nous-hermes-llama2-13b.Q4_0.gguf
 ```
+
+Then download the model (about 5 GB):
+
+```bash
+ollama pull llama3.1:8b
+```
+
+To try a different model, pull it and change `MODEL` at the top of `journalBotLogic.py`.
+
+The emotion and embedding models download automatically the first time you run the app.
 
 ## Run
-### Start the API (FastAPI)
-```bash
-uvicorn api:app --host 127.0.0.1 --port 8000
-# health:   curl http://127.0.0.1:8000/healthz
-# ready?:   curl http://127.0.0.1:8000/readyz
-```
-- UI (Streamlit):
+
 ```bash
 streamlit run journalBotApp.py
-# if prompted: API Base URL = http://127.0.0.1:8000
 ```
 
-## Use it (flow)
-1) Pick Reflective or Creative
-2) Type your entry
-3) Save (it goes to `data/` locally)
-4) In the sidebar, optionally select past entries for context
-5) Analyze (or Analyze with Past Context)
-6) Flip Quality mode when you want extra depth (it’s slower, worth it)
+The first analysis takes a while because the models are loading. After that, a reply takes about 10–20 seconds on an M2 Pro. Quality mode takes about 30 seconds.
 
-## API quicklook
-- GET `/` → `{ name, ready }`
-- GET `/healthz` → `{ ok }`
-- GET `/readyz` → `{ ready }`
-- POST `/entries` → `{ id }` (body: `{ mode, text, quality_mode? }`)
-- GET `/entries?mode=&limit=&offset=` → `{ items: [...] }`
-- POST `/analyze` → `{ output }`
-  - Body fields:
-    - `mode`: `reflective` | `creative`
-    - `text`: the entry to analyze
-    - `use_context`: include retrieved/selected context
-    - `quality_mode`: toggle longer outputs + multi‑pass
-    - `context_entry_ids?`: explicit entry IDs to use as context
+## Where your entries go
 
-## Performance notes (no fluff)
-- Single LLM instance behind a tiny queue (stability > chaos)
-- Quality mode = more tokens + multi‑pass (draft → critique → polish)
-- Retrieval uses normalized embeddings + cosine similarity; small LRU cache makes repeats snappy
+`data/entries.jsonl`, in this folder. It's in `.gitignore`, so it never gets committed.
 
-## Data & privacy
-- Entries live in `data/*.jsonl`, on your machine
-- No external calls for analysis, period
+## What it gets wrong
 
-## Troubleshooting
-- “Model won’t load” → Check `GPT4ALL_MODEL` path to your GGUF file
-- “UI can’t find entries” → Is API running? Is `/readyz` true?
-- macOS note: MPS isn’t used inside Docker; stick with venv locally
+The emotion classifier works best on short text. On longer entries with mixed feelings it can latch onto the wrong thing. An entry about cramming for midterms scored as joy, and calling yourself a fraud reads as disgust.
 
-## CLI (if you like terminals)
-```bash
-python journalBotLogic.py
-```
-Same brain as the UI, just text‑only.
+Topics are just nouns, so one word can mean two things. "Note" counts study notes and a note from your mom as the same topic.
 
----
+The embeddings are better at matching entries that use the same words than entries about the same thing. Looking back sometimes misses connections a person would catch.
 
-I built this to keep journals private, fast, and helpful without vendor vibes. If you want Docker, a DB, or per‑user memory next, say the word. :'P
+Llama 3.1 8B's tone changes from run to run. Quality mode helps sometimes, not always.
